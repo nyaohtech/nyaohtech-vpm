@@ -50,16 +50,18 @@ namespace Nyaohtech.MLVCFileView
         int _sizeVal = -1;  // 0=リスト、1..80=タイル（一辺 48+値 px）
         int _linkVer = -1;
         bool _projectDirty, _needRebuild, _needRefreshItems, _treeDirty = true;
-        double _lastRoleRefresh, _lastPreviewPoll;
+        double _lastRoleRefresh, _lastInput, _lastPreview;
+        int _previewVer;
+        const double IdleSec = 0.35;  // 最後の操作からこれだけ空いたら、プレビューを読み込む
+        FvEntry _press;  // 左ボタンを押しているカード
+        Vector2 _pressAt;
+        VisualElement _pressOn;
 
         // フォルダツリー
         sealed class Node { public string Path; public int Depth; public bool HasKids; }
         readonly List<Node> _nodes = new List<Node>();
         readonly HashSet<string> _expanded = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Assets" };
         readonly Dictionary<string, bool> _kids = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-
-        // Unity プレビューの待ち（生成は非同期なので、出来上がったら見えている行だけ再描画）
-        readonly Dictionary<string, int> _previewWait = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         // 検索
         CancellationTokenSource _cts;
@@ -98,6 +100,7 @@ namespace Nyaohtech.MLVCFileView
             FvTouched.Changed -= OnTouchedChanged;
             _cts?.Cancel();
             FvLink.ClearThumbs();
+            FvPreview.Clear();
         }
 
         void OnProjectChanged() { _projectDirty = true; }
@@ -128,6 +131,7 @@ namespace Nyaohtech.MLVCFileView
             BuildTip(root);
 
             root.RegisterCallback<GeometryChangedEvent>(_ => ApplyResponsive());
+            WireInput(root);
 
             if (!FvTouched.Baselined) AskBaseline();
             RefreshPrefabList();
@@ -271,7 +275,7 @@ namespace Nyaohtech.MLVCFileView
             _sizeEl = _sizeSlider;
             _toolbar.Add(_sizeSlider);
 
-            _toolbar.Add(Btn("更新", () => { RefreshPrefabList(); FvLink.Refresh(true); _treeDirty = true; Rebuild(); }, "一覧を読み直す"));
+            _toolbar.Add(Btn("更新", () => { FvPreview.Retry(); RefreshPrefabList(); FvLink.Refresh(true); _treeDirty = true; Rebuild(); }, "一覧を読み直す"));
             _toolbar.Add(Btn("…", ShowMenu, "メニュー"));
             root.Add(_toolbar);
         }
@@ -688,20 +692,36 @@ namespace Nyaohtech.MLVCFileView
             return row;
         }
 
+        // ドラッグは押した時点の項目で始める。重くて固まった後でも取り消さないように、カードの外へ出ても続ける
+        void WireInput(VisualElement root)
+        {
+            root.RegisterCallback<PointerDownEvent>(_ => Touch(), TrickleDown.TrickleDown);
+            root.RegisterCallback<WheelEvent>(_ => Touch(), TrickleDown.TrickleDown);
+            root.RegisterCallback<PointerUpEvent>(_ => { Touch(); _press = null; }, TrickleDown.TrickleDown);
+            root.RegisterCallback<PointerMoveEvent>(e => { Touch(); TryDrag(e.position, e.pressedButtons); }, TrickleDown.TrickleDown);
+        }
+
+        void Touch() => _lastInput = EditorApplication.timeSinceStartup;
+
+        void TryDrag(Vector2 pos, int buttons)
+        {
+            if (_press == null) return;
+            if ((buttons & 1) == 0) { _press = null; return; }
+            if ((pos - _pressAt).sqrMagnitude < 64f) return;
+            var e = _press; _press = null;
+            StartDrag(e);
+        }
+
         void WireInteractions(VisualElement ve)
         {
             HookTip(ve, EntryTip);
-            Vector2 down = Vector2.zero; bool pressed = false;
-            ve.RegisterCallback<PointerDownEvent>(e => { if (e.button == 0) { pressed = true; down = e.position; } });
-            ve.RegisterCallback<PointerUpEvent>(_ => pressed = false);
-            ve.RegisterCallback<PointerLeaveEvent>(_ => pressed = false);
-            ve.RegisterCallback<PointerMoveEvent>(e =>
+            ve.RegisterCallback<PointerDownEvent>(e =>
             {
-                if (!pressed || (e.pressedButtons & 1) == 0) return;
-                if (((Vector2)e.position - down).sqrMagnitude < 64f) return;
-                pressed = false;
-                if (ve.userData is FvEntry en) StartDrag(en);
+                if (e.button != 0) return;
+                _press = ve.userData as FvEntry; _pressAt = e.position; _pressOn = ve;
             });
+            // 固まった直後はマウスが一気に外へ飛び、移動より先にここへ来る
+            ve.RegisterCallback<PointerLeaveEvent>(e => { if (_pressOn == ve) TryDrag(e.position, e.pressedButtons); });
             ve.RegisterCallback<ClickEvent>(e =>
             {
                 if (!(ve.userData is FvEntry en)) return;
@@ -830,30 +850,22 @@ namespace Nyaohtech.MLVCFileView
                 SetBackground(th, link);
                 return;
             }
-            // ② 中身: Unity 標準のプレビュー（生成は非同期。出来るまでは型アイコン）
+            // ② 中身: Unity 標準のプレビュー（出来るまでは型アイコン）
             th.AddToClassList("fv-thumb--icon");
             if (!e.IsFolder && WantsPreview(e.Kind))
             {
-                var pv = GetPreview(e.Path);
+                var pv = FvPreview.Get(e.Path);
                 if (pv != null) { SetBackground(th, pv); return; }
             }
             SetBackground(th, IconFor(e.Path));
         }
 
-        // Unity 標準のプレビュー。巨大ファイル（64MB 超）は読み込みが重いので対象外にして型アイコンのままにする。
-        static Texture2D TryPreview(string path)
+        // 画面に出ているカードのうち、プレビューを使うもの
+        IEnumerable<string> VisiblePreviews()
         {
-            try { if (new FileInfo(FvPaths.Abs(path)).Length > 64L * 1024 * 1024) return null; } catch { return null; }
-            var o = AssetDatabase.LoadMainAssetAtPath(path);
-            return o != null ? AssetPreview.GetAssetPreview(o) : null;
-        }
-
-        Texture2D GetPreview(string path)
-        {
-            var pv = TryPreview(path);
-            if (pv != null) { _previewWait.Remove(path); return pv; }
-            if (!_previewWait.TryGetValue(path, out int n)) _previewWait[path] = 0;  // 出来たら OnUpdate が再描画する
-            return null;
+            return _list.Query<VisualElement>(className: "fv-card").ToList()
+                .Where(c => c.resolvedStyle.display != DisplayStyle.None && c.userData is FvEntry e && !e.IsFolder && WantsPreview(e.Kind) && ThumbItem(e) == null)
+                .Select(c => ((FvEntry)c.userData).Path);
         }
 
         // ───────────────────────── 操作 ─────────────────────────
@@ -881,8 +893,14 @@ namespace Nyaohtech.MLVCFileView
 
         void StartDrag(FvEntry e)
         {
+            double t0 = EditorApplication.timeSinceStartup;
             var o = AssetDatabase.LoadMainAssetAtPath(e.Path);
             if (o == null) return;
+            if (EditorApplication.timeSinceStartup - t0 > 0.2 && FvMouse.Released)
+            {
+                ShowNotification(new GUIContent("読み込みました。もう一度ドラッグしてください"));
+                return;
+            }
             DragAndDrop.PrepareStartDrag();
             DragAndDrop.paths = new[] { e.Path };
             DragAndDrop.objectReferences = new[] { o };
@@ -900,7 +918,6 @@ namespace Nyaohtech.MLVCFileView
             FvTouched.Mark(_cwd);
             _query = ""; _search?.SetValueWithoutNotify(""); if (_searchHint != null) _searchHint.style.display = DisplayStyle.Flex;
             _selected = "";
-            _previewWait.Clear();
             ExpandTo(_cwd, expandSelf);
             Rebuild();
         }
@@ -1190,6 +1207,8 @@ namespace Nyaohtech.MLVCFileView
         void OnUpdate()
         {
             if (_list == null) return;
+            // 押している間（ドラッグ中を含む）は、一覧を作り直さず重い処理もしない
+            if (FvMouse.Held) { Touch(); return; }
             bool dirty = false;
 
             if (_projectDirty) { _projectDirty = false; RefreshPrefabList(); dirty = true; }
@@ -1211,21 +1230,14 @@ namespace Nyaohtech.MLVCFileView
             if (FvLink.Version != _linkVer) { _linkVer = FvLink.Version; _treeDirty = true; dirty = true; UpdatePromo(); }
             else FvLink.Refresh(false);
 
-            // Unity プレビューの生成待ち: 0.25 秒ごとに確認し、出来ていれば見えている行だけ再描画
-            if (_previewWait.Count > 0 && EditorApplication.timeSinceStartup - _lastPreviewPoll > 0.25)
+            bool idle = EditorApplication.timeSinceStartup - _lastInput > IdleSec && !EditorApplication.isCompiling
+                && !EditorApplication.isUpdating && !EditorApplication.isPlayingOrWillChangePlaymode;
+            if (!ListMode && EditorApplication.timeSinceStartup - _lastPreview > FvPreview.Poll)
             {
-                _lastPreviewPoll = EditorApplication.timeSinceStartup;
-                bool ready = false;
-                foreach (var key in _previewWait.Keys.ToList())
-                {
-                    var pv = TryPreview(key);
-                    int tries = _previewWait[key] + 1;
-                    if (pv != null) { ready = true; _previewWait.Remove(key); }
-                    else if (tries > 40) _previewWait.Remove(key);  // 約 10 秒で諦めて型アイコンのまま
-                    else _previewWait[key] = tries;
-                }
-                if (ready) _needRefreshItems = true;
+                _lastPreview = EditorApplication.timeSinceStartup;
+                FvPreview.Tick(VisiblePreviews(), idle);
             }
+            if (_previewVer != FvPreview.Version) { _previewVer = FvPreview.Version; _needRefreshItems = true; }
 
             if (_needRebuild) dirty = true;
             if (dirty) Rebuild();

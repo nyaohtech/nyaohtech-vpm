@@ -1,6 +1,6 @@
 // MLVC を通さず VLA が直接取り込んだ項目を、.vla/imports.json から自分で補う。
-// 名前などは imports.json、画像は VLA の library_data.json の情報から取って .mlvc/thumbs に縮小して置く。
-// 展開先フォルダは、取り込み日時のあとに増えた Assets 直下のフォルダから推定する（あくまで推定）。
+// 名前などは imports.json、画像は VLA や MLVC が PC に保存済みのものを .mlvc/thumbs に縮小して置く。
+// 展開先フォルダは記録にあればそれを使い、無ければ取り込み日時の直前に書かれた Assets 直下のフォルダから推定する。
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -9,29 +9,26 @@ using System.Security.Cryptography;
 using System.Text;
 using UnityEditor;
 using UnityEngine;
-using UnityEngine.Networking;
 
 namespace Nyaohtech.MLVCFileView
 {
     [Serializable] class ImpItem { public string id = "", name = "", author = "", url = ""; }
-    [Serializable] class ImpRec { public string imported_at = ""; public ImpItem item = new ImpItem(); }
+    [Serializable] class ImpRec { public string imported_at = ""; public ImpItem item = new ImpItem(); public string[] roots = new string[0]; }
     [Serializable] class ImpFile { public ImpRec[] imports = new ImpRec[0]; }
 
     [Serializable] class LibItem { public string item_id = "", item_name = "", thumbnail_url = "", custom_thumbnail_path = ""; }
     [Serializable] class LibFile { public LibItem[] items = new LibItem[0]; }
-
-    [Serializable] class BoothImg { public string original = "", resized = ""; }
-    [Serializable] class BoothItem { public BoothImg[] images = new BoothImg[0]; }
 
     [Serializable] class FillRec
     {
         public string key = "", id = "", name = "", author = "", url = "", imported_at = "";
         public string[] roots = new string[0];
     }
-    [Serializable] class FillFile { public FillRec[] items = new FillRec[0]; }
+    [Serializable] class FillFile { public int ver; public FillRec[] items = new FillRec[0]; }
 
     internal static class FvVlaFill
     {
+        const int FillVer = 3;  // 展開先の推定方法を変えたら上げる（古い推定結果を捨てる）
         const int ThumbSide = 256;
         const int MaxSrcBytes = 8 * 1024 * 1024;
 
@@ -42,9 +39,6 @@ namespace Nyaohtech.MLVCFileView
 
         static readonly HashSet<string> tried = new HashSet<string>();  // この起動中に試した画像
         static readonly Queue<string> jobs = new Queue<string>();
-        static string curKey;
-        static UnityWebRequest req;
-        static int stage;  // 0=画像の取得 1=BOOTH 商品ページ(JSON)の取得
         static Dictionary<string, LibItem> lib;
         static long libStamp = -1;
 
@@ -103,8 +97,9 @@ namespace Nyaohtech.MLVCFileView
             loaded = true;
             try
             {
-                if (File.Exists(SaveFile))
-                    fills = (JsonUtility.FromJson<FillFile>(File.ReadAllText(SaveFile))?.items ?? new FillRec[0]).ToList();
+                if (!File.Exists(SaveFile)) return;
+                var j = JsonUtility.FromJson<FillFile>(File.ReadAllText(SaveFile));
+                if (j != null && j.ver == FillVer) fills = j.items.ToList();
             }
             catch { fills = new List<FillRec>(); }
         }
@@ -114,7 +109,7 @@ namespace Nyaohtech.MLVCFileView
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(SaveFile));
-                File.WriteAllText(SaveFile, JsonUtility.ToJson(new FillFile { items = fills.ToArray() }));
+                File.WriteAllText(SaveFile, JsonUtility.ToJson(new FillFile { ver = FillVer, items = fills.ToArray() }));
             }
             catch { }
         }
@@ -162,6 +157,11 @@ namespace Nyaohtech.MLVCFileView
             var dirs = TopDirs();
             var prevFills = fills;
             var taken = new HashSet<string>(FvLink.JsonRoots, StringComparer.OrdinalIgnoreCase);
+            // 記録にある展開先は、他の項目の推定に使わせない
+            var known = recs.GroupBy(x => KeyOf(x.r.item.id, x.r.item.name), StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.SelectMany(x => x.r.roots ?? new string[0]).Distinct()
+                    .Where(p => dirs.Any(d => d.Path == p)).ToArray(), StringComparer.OrdinalIgnoreCase);
+            foreach (var p in known.Values.SelectMany(v => v)) taken.Add(p);
             var list = new List<FillRec>();
             foreach (var kv in latest.OrderBy(k => k.Value.at))
             {
@@ -175,14 +175,15 @@ namespace Nyaohtech.MLVCFileView
                 // 取り込み日時が同じ前回の推定が今も生きていれば使う（フォルダの更新日時の揺れで割り当てが変わらないように）
                 var old = prevFills.Find(p => p.key == kv.Key && p.imported_at == f.imported_at);
                 string[] kept = old != null ? FvLink.LiveRoots(old.roots) : new string[0];
-                f.roots = kept.Length > 0 && !kept.Any(taken.Contains) ? kept : GuessRoots(at, r.item, recs, dirs, taken);
+                f.roots = known[kv.Key].Length > 0 ? known[kv.Key]
+                    : kept.Length > 0 && !kept.Any(taken.Contains) ? kept : GuessRoots(at, r.item, recs, dirs, taken);
                 foreach (var d in f.roots) taken.Add(d);
                 list.Add(f);
             }
             fills = list;
             Save();
 
-            // 画像が無いもの（MLVC 側の項目も含む）を取りに行く
+            // 画像が無いもの（MLVC 側の項目も含む）は、PC にある画像を探す
             var all = list.Select(f => f.key).Concat(FvLink.JsonKeys).Distinct(StringComparer.OrdinalIgnoreCase);
             foreach (string k in all)
                 if (!File.Exists(Path.Combine(ThumbDir, k + ".jpg")) && !tried.Contains(k) && !jobs.Contains(k) && latest.ContainsKey(k))
@@ -194,7 +195,34 @@ namespace Nyaohtech.MLVCFileView
         static Dictionary<string, (DateTime at, ImpRec r)> lastRecs = new Dictionary<string, (DateTime, ImpRec)>();
 
         // ───────── 展開先フォルダの推定 ─────────
-        sealed class Dir { public string Path, Name; public DateTime Born, Written; }
+        sealed class Dir
+        {
+            public string Path, Name, Full;
+            List<DateTime> times;
+
+            // from〜to の間に、中のファイルが書かれた（作られた）か。既にあるフォルダの中へ展開された場合も拾える
+            public bool Wrote(DateTime from, DateTime to)
+            {
+                if (times == null)
+                {
+                    times = new List<DateTime>();
+                    try
+                    {
+                        foreach (var f in new DirectoryInfo(Full).EnumerateFiles("*", SearchOption.AllDirectories))
+                        {
+                            if (f.Extension.Equals(".meta", StringComparison.OrdinalIgnoreCase)) continue;
+                            times.Add(f.CreationTime);
+                            times.Add(f.LastWriteTime);
+                        }
+                    }
+                    catch { }
+                    times.Sort();
+                }
+                int i = times.BinarySearch(from);
+                if (i < 0) i = ~i;
+                return i < times.Count && times[i] <= to;
+            }
+        }
 
         static List<Dir> TopDirs()
         {
@@ -203,8 +231,8 @@ namespace Nyaohtech.MLVCFileView
             {
                 foreach (var d in new DirectoryInfo(Path.Combine(FvPaths.ProjectRoot, "Assets")).EnumerateDirectories())
                 {
-                    if (d.Name.StartsWith(".")) continue;
-                    l.Add(new Dir { Path = "Assets/" + d.Name, Name = d.Name, Born = d.CreationTime, Written = d.LastWriteTime });
+                    if (d.Name.StartsWith(".") || d.Name == "Editor" || d.Name == "VLABridge") continue;
+                    l.Add(new Dir { Path = "Assets/" + d.Name, Name = d.Name, Full = d.FullName });
                 }
             }
             catch { }
@@ -213,21 +241,21 @@ namespace Nyaohtech.MLVCFileView
 
         static string Norm(string s) => new string(s.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
 
-        // 取り込み日時のあと（次の取り込みまで）に作られた・更新された Assets 直下のフォルダを候補にする。
+        // VLA は展開が終わってから取り込み日時を書くので、日時の「前」（直前の取り込みより後）に書かれたフォルダを候補にする。
         // 同時に複数入れたときは、フォルダ名と項目名・作者名が似ているものだけ割り当てる
         static string[] GuessRoots(DateTime at, ImpItem item, List<(DateTime at, ImpRec r)> recs, List<Dir> dirs, HashSet<string> taken)
         {
-            DateTime end = at.AddHours(3);
-            foreach (var x in recs) if (x.at > at.AddSeconds(5) && x.at < end) { end = x.at; break; }
-            DateTime start = at.AddSeconds(-10);
+            DateTime floor = DateTime.MinValue;
+            foreach (var x in recs) if (x.at < at.AddSeconds(-1) && x.at > floor) floor = x.at;
+            if (floor != DateTime.MinValue) floor = floor.AddMilliseconds(500);
+            DateTime Since(double minutes) { var t = at.AddMinutes(-minutes); return t > floor ? t : floor; }
+            DateTime end = at.AddSeconds(5);
 
-            // 作られたのが期間内のフォルダだけを基本にする。更新日時だけが期間内のもの（既存フォルダを触っただけ）は、名前が似ているときだけ
-            var cands = dirs.Where(d => !taken.Contains(d.Path) && d.Name != "Editor" &&
-                ((d.Born >= start && d.Born < end) || (d.Written >= start && d.Written < end))).ToList();
+            DateTime wide = Since(10);
+            var cands = dirs.Where(d => !taken.Contains(d.Path) && d.Wrote(wide, end)).ToList();
             if (cands.Count == 0) return new string[0];
 
             string nm = Norm(item.name), au = Norm(item.author);
-            bool Born(Dir d) => d.Born >= start && d.Born < end;
             var like = cands.Where(d =>
             {
                 string n = Norm(d.Name);
@@ -235,40 +263,21 @@ namespace Nyaohtech.MLVCFileView
                 return nm.Contains(n) || (au.Length >= 3 && (au.Contains(n) || n.Contains(au))) || (nm.Length >= 3 && n.Contains(nm));
             }).ToList();
 
-            // 同時に複数入れたときは、名前が似たものだけ。単独なら似たものがあればそれ、無ければ新しく増えたもの全部
-            bool group = recs.Count(x => Math.Abs((x.at - at).TotalSeconds) <= 5) > 1;
+            // 同時に複数入れたときは、名前が似たものだけ。単独なら似たものがあればそれ、無ければ直前の 1 分間に書かれたもの全部
+            bool group = recs.Count(x => Math.Abs((x.at - at).TotalSeconds) <= 1) > 1;
             if (group || like.Count > 0) return like.Select(d => d.Path).ToArray();
-            return cands.Where(Born).Select(d => d.Path).ToArray();
+            DateTime near = Since(1);
+            return cands.Where(d => d.Wrote(near, end)).Select(d => d.Path).ToArray();
         }
 
-        // ───────── 画像の取得（1 件ずつ、毎フレーム少しずつ） ─────────
+        // ───────── 画像の用意（毎フレーム 1 件ずつ） ─────────
+        // 使うのは PC に保存済みの画像だけ。ネットからは取らない
         static void Pump()
         {
-            if (req != null)
-            {
-                if (!req.isDone) return;
-                bool ok = req.result == UnityWebRequest.Result.Success;
-                byte[] data = ok ? req.downloadHandler.data : null;
-                string text = ok && stage == 1 ? req.downloadHandler.text : null;
-                req.Dispose(); req = null;
-                if (stage == 1)
-                {
-                    // 商品ページから 1 枚目の画像 URL を得て、続けて画像を取りに行く
-                    string img = null;
-                    try { var b = JsonUtility.FromJson<BoothItem>(text ?? ""); if (b?.images != null && b.images.Length > 0) img = b.images[0].original.Length > 0 ? b.images[0].original : b.images[0].resized; }
-                    catch { }
-                    if (!string.IsNullOrEmpty(img)) { StartGet(img, 0); return; }
-                    Finish(curKey, null);
-                    return;
-                }
-                Finish(curKey, data);
-                return;
-            }
             if (jobs.Count == 0) return;
-
-            curKey = jobs.Dequeue();
-            tried.Add(curKey);
-            if (!lastRecs.TryGetValue(curKey, out var x)) return;
+            string key = jobs.Dequeue();
+            tried.Add(key);
+            if (!lastRecs.TryGetValue(key, out var x)) return;
 
             // まず VLA 自身が持っている画像（商品 ID のファイル）を使う。ライブラリに無い商品でもここにある
             byte[] bytes = null;
@@ -281,32 +290,11 @@ namespace Nyaohtech.MLVCFileView
                 if (li.custom_thumbnail_path.Length > 0 && File.Exists(li.custom_thumbnail_path)) bytes = ReadSmall(li.custom_thumbnail_path);
                 if (bytes == null && li.thumbnail_url.Length > 0)
                 {
-                    string c = MlvcCachePath(li.thumbnail_url);
+                    string c = MlvcCachePath(li.thumbnail_url);  // URL は保存名を作るのに使うだけ
                     if (File.Exists(c)) bytes = ReadSmall(c);
-                    else if (li.thumbnail_url.StartsWith("http"))
-                    {
-                        StartGet(li.thumbnail_url, 0);
-                        return;
-                    }
                 }
             }
-            // VLA のライブラリに無い商品（直接取り込みなど）は、BOOTH の商品ページから画像を探す
-            if (bytes == null)
-            {
-                var m = System.Text.RegularExpressions.Regex.Match(x.r.item.url ?? "", @"^(https://[\w.-]*booth\.pm/[^?#]*/items/\d+)");
-                if (m.Success) { StartGet(m.Groups[1].Value + ".json", 1); return; }
-            }
-            Finish(curKey, bytes);
-        }
-
-        static void StartGet(string url, int st)
-        {
-            stage = st;
-            req = UnityWebRequest.Get(url);
-            req.SetRequestHeader("Referer", "https://booth.pm/");
-            req.SetRequestHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
-            req.timeout = 15;
-            req.SendWebRequest();
+            Finish(key, bytes);
         }
 
         static string VlaOwnThumb(string id)
@@ -364,7 +352,7 @@ namespace Nyaohtech.MLVCFileView
             return lib.TryGetValue("name:" + it.name, out var b) ? b : null;
         }
 
-        // 受け取った画像を縮小して .mlvc/thumbs/<key>.jpg に置く
+        // 画像を縮小して .mlvc/thumbs/<key>.jpg に置く
         static void Finish(string key, byte[] data)
         {
             if (data == null || data.Length < 32) return;
