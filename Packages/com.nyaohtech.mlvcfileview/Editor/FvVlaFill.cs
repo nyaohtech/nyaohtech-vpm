@@ -127,7 +127,7 @@ namespace Nyaohtech.MLVCFileView
             stImp = imp; stAssets = assets; stJson = json;
             if (imp < 0) return;
             try { Rebuild(); }
-            catch (Exception e) { Debug.LogWarning("[MLVCFileView] VLA の取り込み記録の読み込みに失敗: " + e.Message); }
+            catch (Exception e) { Debug.LogWarning(FvL10n.T("[MLVCFileView] VLA の取り込み記録の読み込みに失敗: ", "[MLVCFileView] Failed to read VLA import records: ") + e.Message); }
         }
 
         static void Rebuild()
@@ -381,7 +381,7 @@ namespace Nyaohtech.MLVCFileView
                 File.Move(tmp, dest);
                 FvLink.Invalidate();
             }
-            catch (Exception e) { Debug.LogWarning("[MLVCFileView] 画像の保存に失敗: " + e.Message); }
+            catch (Exception e) { Debug.LogWarning(FvL10n.T("[MLVCFileView] 画像の保存に失敗: ", "[MLVCFileView] Failed to save image: ") + e.Message); }
             finally
             {
                 RenderTexture.active = prev;

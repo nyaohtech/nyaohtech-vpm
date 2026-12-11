@@ -28,7 +28,7 @@ namespace Nyaohtech.MLVCFileView
                 Directory.CreateDirectory(Path.GetDirectoryName(Marker));
                 File.WriteAllText(Marker, "1");
             }
-            catch (Exception e) { Debug.LogWarning("[MLVCFileView] 初期配置に失敗: " + e.Message); }
+            catch (Exception e) { Debug.LogWarning(FvL10n.T("[MLVCFileView] 初期配置に失敗: ", "[MLVCFileView] Initial docking failed: ") + e.Message); }
         }
     }
 }

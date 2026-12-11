@@ -59,7 +59,7 @@ namespace Nyaohtech.MLVCFileView
                     var j = new FvTouchedJson { baselined = _baselined, paths = new List<string>(Set) };
                     File.WriteAllText(FilePath, JsonUtility.ToJson(j));
                 }
-                catch (Exception ex) { Debug.LogWarning("[MLVCFileView] 保存に失敗: " + ex.Message); }
+                catch (Exception ex) { Debug.LogWarning(FvL10n.T("[MLVCFileView] 保存に失敗: ", "[MLVCFileView] Save failed: ") + ex.Message); }
             };
         }
 

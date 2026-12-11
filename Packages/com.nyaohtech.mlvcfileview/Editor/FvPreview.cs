@@ -142,7 +142,7 @@ namespace Nyaohtech.MLVCFileView
                 foreach (var old in Directory.GetFiles(Dir, key.Substring(0, 32) + "_*")) File.Delete(old);
                 File.WriteAllBytes(PngOf(key), tex.EncodeToPNG());
             }
-            catch (Exception ex) { Debug.LogWarning("[MLVCFileView] プレビューを保存できません: " + ex.Message); }
+            catch (Exception ex) { Debug.LogWarning(FvL10n.T("[MLVCFileView] プレビューを保存できません: ", "[MLVCFileView] Could not save preview: ") + ex.Message); }
             if (tex == null) { None.Add(key); return; }
             Add(key, tex);
             Version++;
