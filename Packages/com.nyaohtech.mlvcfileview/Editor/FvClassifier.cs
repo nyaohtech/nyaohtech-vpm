@@ -229,7 +229,7 @@ namespace Nyaohtech.MLVCFileView
                 rec.sources = new string[src.Count];
                 src.CopyTo(rec.sources);
             }
-            catch (Exception ex) { Debug.LogWarning("[MLVCFileView] 解析に失敗: " + path + " " + ex.Message); }
+            catch (Exception ex) { Debug.LogWarning(FvL10n.T("[MLVCFileView] 解析に失敗: ", "[MLVCFileView] Analysis failed: ") + path + " " + ex.Message); }
             return rec;
         }
 

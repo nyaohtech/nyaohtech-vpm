@@ -109,7 +109,7 @@ namespace Nyaohtech.MLVCFileView
                         }
                     }
                 }
-                catch (Exception ex) { Debug.LogWarning("[MLVCFileView] fileview.json を読めませんでした: " + ex.Message); }
+                catch (Exception ex) { Debug.LogWarning(FvL10n.T("[MLVCFileView] fileview.json を読めませんでした: ", "[MLVCFileView] Could not read fileview.json: ") + ex.Message); }
             }
             JsonKeys = new HashSet<string>(items.Select(i => i.Key), StringComparer.OrdinalIgnoreCase);
             JsonRoots = new HashSet<string>(items.SelectMany(i => i.Roots), StringComparer.OrdinalIgnoreCase);

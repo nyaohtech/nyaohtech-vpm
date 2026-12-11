@@ -84,17 +84,17 @@ namespace Nyaohtech.MLVCFileView
         {
             switch (k)
             {
-                case FvKind.Folder: return "フォルダ";
-                case FvKind.Prefab: return "プレハブ";
-                case FvKind.Scene: return "シーン";
-                case FvKind.Model: return "モデル";
-                case FvKind.Texture: return "テクスチャ";
-                case FvKind.Material: return "マテリアル";
-                case FvKind.Animation: return "アニメーション";
-                case FvKind.Script: return "スクリプト";
-                case FvKind.Audio: return "オーディオ";
-                case FvKind.Shader: return "シェーダー";
-                default: return "ファイル";
+                case FvKind.Folder: return FvL10n.T("フォルダ", "Folder");
+                case FvKind.Prefab: return FvL10n.T("プレハブ", "Prefab");
+                case FvKind.Scene: return FvL10n.T("シーン", "Scene");
+                case FvKind.Model: return FvL10n.T("モデル", "Model");
+                case FvKind.Texture: return FvL10n.T("テクスチャ", "Texture");
+                case FvKind.Material: return FvL10n.T("マテリアル", "Material");
+                case FvKind.Animation: return FvL10n.T("アニメーション", "Animation");
+                case FvKind.Script: return FvL10n.T("スクリプト", "Script");
+                case FvKind.Audio: return FvL10n.T("オーディオ", "Audio");
+                case FvKind.Shader: return FvL10n.T("シェーダー", "Shader");
+                default: return FvL10n.T("ファイル", "File");
             }
         }
 
@@ -102,10 +102,10 @@ namespace Nyaohtech.MLVCFileView
         {
             switch (r)
             {
-                case FvRole.Avatar: return "アバター";
-                case FvRole.Costume: return "衣装";
-                case FvRole.Prop: return "小物";
-                case FvRole.Gimmick: return "ギミック";
+                case FvRole.Avatar: return FvL10n.T("アバター", "Avatar");
+                case FvRole.Costume: return FvL10n.T("衣装", "Outfit");
+                case FvRole.Prop: return FvL10n.T("小物", "Prop");
+                case FvRole.Gimmick: return FvL10n.T("ギミック", "Gimmick");
                 default: return "";
             }
         }
@@ -133,7 +133,7 @@ namespace Nyaohtech.MLVCFileView
                     list.Add(Make(p, fi, isFolder));
                 }
             }
-            catch (Exception ex) { Debug.LogWarning("[MLVCFileView] 列挙に失敗: " + assetPath + " " + ex.Message); }
+            catch (Exception ex) { Debug.LogWarning(FvL10n.T("[MLVCFileView] 列挙に失敗: ", "[MLVCFileView] Enumeration failed: ") + assetPath + " " + ex.Message); }
             return list;
         }
 
