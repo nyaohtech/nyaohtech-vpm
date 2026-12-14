@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>nyaohtech VPM Repository</title>
-<meta name="description" content="nyaohtech の VRChat アバター向けツールを VCC からポチッと導入できる VPM リポジトリです。">
+<meta name="description" id="desc" content="nyaohtech の VRChat アバター向けツールを VCC からポチッと導入できる VPM リポジトリです。">
 <meta property="og:title" content="nyaohtech VPM Repository">
 <meta property="og:description" content="VRChat アバター向けツールを VCC から導入">
 <link rel="icon" href="assets/logo.webp" type="image/webp">
@@ -20,6 +20,9 @@
     --brand: linear-gradient(120deg, var(--peach), var(--rose) 52%, var(--sky));
     --font: Lato, "Noto Sans JP", "Hiragino Kaku Gothic ProN", Meiryo, sans-serif;
   }
+  :root:lang(ru) { --font: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  :root:lang(zh) { --font: Lato, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif; }
+  :root:lang(ko) { --font: Lato, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; }
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
   body { margin: 0; color: var(--ink); background: #fff; font: 400 15px/1.9 var(--font); overflow-x: hidden; }
@@ -35,6 +38,8 @@
   .brand img { width: 40px; height: 40px; border-radius: 12px; }
   .official { padding: 7px 20px; border: 2px solid var(--ink); border-radius: 999px; font-size: 13px; font-weight: 700; text-decoration: none; background: #fff; transition: background .15s, color .15s; }
   .official:hover { background: var(--ink); color: #fff; }
+  .head-end { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .lang { font: 700 13px var(--font); color: var(--ink); background: #fff; border: 2px solid var(--ink); border-radius: 999px; padding: 6px 8px; cursor: pointer; }
 
   /* ---------- 見出し帯: 色とりどりの丸 + 波形 ---------- */
   .band {
@@ -124,11 +129,15 @@
 
   @media (max-width: 700px) {
     .brand { font-size: 20px; }
-    .official { padding: 6px 14px; }
+    .official { padding: 6px 14px; line-height: 1.5; text-align: center; }
+    .site-header .container { gap: 10px; padding: 0 12px; }
+    .official { font-size: 12px; }
+    .card h3 { overflow-wrap: anywhere; }
     .total { flex-wrap: wrap; justify-content: center; }
     .about .container, footer .container { flex-direction: column; align-items: flex-start; gap: 18px; }
     .about img { width: 140px; height: 140px; }
   }
+  @media (max-width: 520px) { .brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .brand { flex: none; } }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .card, .btn { transition: none; } .card:hover { transform: none; } }
 </style>
 </head>
@@ -137,33 +146,43 @@
 <header class="site-header">
   <div class="container">
     <a class="brand" href="https://nyaohtech.raindrop.jp/"><img src="assets/logo.webp" alt="" width="40" height="40"><span>Nyaohtech</span></a>
-    <a class="official" href="https://nyaohtech.raindrop.jp/">公式サイトへ <span aria-hidden="true">→</span></a>
+    <div class="head-end">
+      <select class="lang" id="lang" aria-label="Language">
+        <option value="ja" lang="ja">日本語</option>
+        <option value="en" lang="en">English</option>
+        <option value="ru" lang="ru">Русский</option>
+        <option value="de" lang="de">Deutsch</option>
+        <option value="zh" lang="zh">简体中文</option>
+        <option value="ko" lang="ko">한국어</option>
+      </select>
+      <a class="official" href="https://nyaohtech.raindrop.jp/" data-i18n="official">公式サイトへ <span aria-hidden="true">→</span></a>
+    </div>
   </div>
 </header>
 
 <div class="band">
-  <img class="logo" src="assets/logo.webp" alt="nyaohtech のロゴ" width="120" height="120">
+  <img class="logo" src="assets/logo.webp" alt="nyaohtech のロゴ" data-i18n-alt="logo" width="120" height="120">
   <h1>nyaohtech VPM Repository</h1>
-  <p>VCC から、ポチッと導入できるアバター向けツール集。</p>
-  <p class="total" id="total" hidden><span class="total__label">累計ダウンロード数</span><span class="total__n" id="totalN" aria-live="off">0</span></p>
+  <p data-i18n="tagline">VCC から、ポチッと導入できるアバター向けツール集。</p>
+  <p class="total" id="total" hidden><span class="total__label" data-i18n="total">累計ダウンロード数</span><span class="total__n" id="totalN" aria-live="off">0</span></p>
   <div class="btns">
-    <a class="btn btn--solid" id="addLink" href="#">VCC に追加する</a>
-    <a class="btn" href="#tools">ツールを見る</a>
+    <a class="btn btn--solid" id="addLink" href="#" data-i18n="add">VCC に追加する</a>
+    <a class="btn" href="#tools" data-i18n="see">ツールを見る</a>
   </div>
 </div>
 
 <main class="container">
   <div class="repo">
-    <h2>リポジトリ URL</h2>
+    <h2 data-i18n="repo">リポジトリ URL</h2>
     <div class="urlbox">
       <code id="repoUrl"></code>
-      <button class="btn" id="copyBtn" type="button">URL をコピー</button>
+      <button class="btn" id="copyBtn" type="button" data-i18n="copy">URL をコピー</button>
     </div>
-    <p class="small">「VCC に追加する」で開かないときは、VCC の「Settings → Packages → Add Repository」にこの URL を貼り付けてください。</p>
+    <p class="small" data-i18n="repoHelp">「VCC に追加する」で開かないときは、VCC の「Settings → Packages → Add Repository」にこの URL を貼り付けてください。</p>
   </div>
 
   <section id="tools">
-    <h2>ツール</h2>
+    <h2 data-i18n="tools">ツール</h2>
     <ul class="cards">
       <li class="card" data-pkg="com.nyaohtech.avatorperformancechecker">
         <div class="card__thumb" aria-hidden="true">
@@ -172,14 +191,14 @@
         <div class="card__body">
           <h3>Nt_AvatorPerformanceChecker</h3>
           <span class="ver">v<span class="v">1.0.3</span></span><span class="dl" hidden></span>
-          <p class="lead">アバターの「重さ」を、見ながら作れるチェッカー。</p>
+          <p class="lead" data-i18n="apcLead">アバターの「重さ」を、見ながら作れるチェッカー。</p>
           <ul>
-            <li>Scene ビューに、パフォーマンスランクを常時表示</li>
-            <li>PC / Mobile それぞれの全項目を、色分けして一覧表示</li>
-            <li>テクスチャの VRAM レポートと、アップロード容量の目安</li>
-            <li>日本語 / English の切り替え</li>
+            <li data-i18n="apc1">Scene ビューに、パフォーマンスランクを常時表示</li>
+            <li data-i18n="apc2">PC / Mobile それぞれの全項目を、色分けして一覧表示</li>
+            <li data-i18n="apc3">テクスチャの VRAM レポートと、アップロード容量の目安</li>
+            <li data-i18n="apc4">日本語 / English の切り替え</li>
           </ul>
-          <div class="meta">Unity メニュー: <code>nyaohtech → アバターInfo</code><br>アップロードされない非アクティブ / EditorOnly は集計しません。</div>
+          <div class="meta" data-i18n="apcMeta">Unity メニュー: <code>nyaohtech → アバターInfo</code><br>アップロードされない非アクティブ / EditorOnly は集計しません。</div>
         </div>
       </li>
       <li class="card" data-pkg="com.nyaohtech.simplematresize">
@@ -189,14 +208,14 @@
         <div class="card__body">
           <h3>Nt_SimpleMatResize</h3>
           <span class="ver">v<span class="v">1.1.4</span></span><span class="dl" hidden></span>
-          <p class="lead">テクスチャを一括で小さくして、アバターをぐっと軽く。</p>
+          <p class="lead" data-i18n="smrLead">テクスチャを一括で小さくして、アバターをぐっと軽く。</p>
           <ul>
-            <li>アバターを複製して縮小するので、元のアバターは変更されません</li>
-            <li>上限を 1024 / 2048 / 4096 から選べます</li>
-            <li>縮小したテクスチャとマテリアルを、新しいプレファブにまとめて保存</li>
-            <li>ノーマルマップや sRGB など、元のインポート設定を引き継ぎ</li>
+            <li data-i18n="smr1">アバターを複製して縮小するので、元のアバターは変更されません</li>
+            <li data-i18n="smr2">上限を 1024 / 2048 / 4096 から選べます</li>
+            <li data-i18n="smr3">縮小したテクスチャとマテリアルを、新しいプレファブにまとめて保存</li>
+            <li data-i18n="smr4">ノーマルマップや sRGB など、元のインポート設定を引き継ぎ</li>
           </ul>
-          <div class="meta">Unity メニュー: <code>nyaohtech → アバター軽量化</code><br>出力先: <code>Assets/SimpleMatResize/Generated</code></div>
+          <div class="meta" data-i18n="smrMeta">Unity メニュー: <code>nyaohtech → アバター軽量化</code><br>出力先: <code>Assets/SimpleMatResize/Generated</code></div>
         </div>
       </li>
       <li class="card card--wide" data-pkg="com.nyaohtech.avatorsupports">
@@ -206,10 +225,10 @@
         <div class="card__body">
           <h3>Nt_AvatorSupports</h3>
           <span class="ver">v<span class="v">1.0.0</span></span>
-          <p class="lead">Nt_AvatorPerformanceChecker と Nt_SimpleMatResize を、まとめて一度に入れられる詰め合わせ。</p>
+          <p class="lead" data-i18n="asLead">Nt_AvatorPerformanceChecker と Nt_SimpleMatResize を、まとめて一度に入れられる詰め合わせ。</p>
           <ul>
-            <li>Nt_AvatorPerformanceChecker と Nt_SimpleMatResize を同時に導入</li>
-            <li>VCC で「Nt_AvatorSupports」の「＋」を押すだけ（これ自体に機能はありません）</li>
+            <li data-i18n="as1">Nt_AvatorPerformanceChecker と Nt_SimpleMatResize を同時に導入</li>
+            <li data-i18n="as2">VCC で「Nt_AvatorSupports」の「＋」を押すだけ（これ自体に機能はありません）</li>
           </ul>
         </div>
       </li>
@@ -220,13 +239,13 @@
         <div class="card__body">
           <h3>Nt_MLVCFileView</h3>
           <span class="ver">v<span class="v">0.2.3</span></span><span class="dl" hidden></span>
-          <p class="lead">Assets フォルダを、サムネイル付きのカードで見られるファイラー。</p>
+          <p class="lead" data-i18n="fvLead">Assets フォルダを、サムネイル付きのカードで見られるファイラー。</p>
           <ul>
-            <li>アバター / 衣装 / 小物 / ギミックを、タブで切り替え</li>
-            <li>取り込み順の並び替えと、まだ開いていないフォルダの目印</li>
-            <li>MLVC / VLA で取り込んだものは、縮小サムネイル付きで表示</li>
+            <li data-i18n="fv1">アバター / 衣装 / 小物 / ギミックを、タブで切り替え</li>
+            <li data-i18n="fv2">取り込み順の並び替えと、まだ開いていないフォルダの目印</li>
+            <li data-i18n="fv3">MLVC / VLA で取り込んだものは、縮小サムネイル付きで表示</li>
           </ul>
-          <div class="meta">Unity メニュー: <code>nyaohtech → MLVCFileView</code><br>Unity 2022.3 以降。MLVC がなくても、ファイラーとして使えます。</div>
+          <div class="meta" data-i18n="fvMeta">Unity メニュー: <code>nyaohtech → MLVCFileView</code><br>Unity 2022.3 以降。MLVC がなくても、ファイラーとして使えます。</div>
         </div>
       </li>
       <li class="card" data-pkg="com.nyaohtech.mvlctool">
@@ -236,45 +255,45 @@
         <div class="card__body">
           <h3>Nt_MVLCTool</h3>
           <span class="ver">v<span class="v">3.1.0</span></span><span class="dl" hidden></span>
-          <p class="lead">MLVC と Unity をつなぐ、裏方の連携ツール。</p>
+          <p class="lead" data-i18n="mvLead">MLVC と Unity をつなぐ、裏方の連携ツール。</p>
           <ul>
-            <li>Unity を閉じたとき、Scene ビューを MLVC の一覧のサムネイルに反映</li>
-            <li>MLVC から頼まれた unitypackage / テクスチャを取り込み</li>
-            <li>プロジェクトの読み込みが落ち着いたら、MLVC に通知</li>
+            <li data-i18n="mv1">Unity を閉じたとき、Scene ビューを MLVC の一覧のサムネイルに反映</li>
+            <li data-i18n="mv2">MLVC から頼まれた unitypackage / テクスチャを取り込み</li>
+            <li data-i18n="mv3">プロジェクトの読み込みが落ち着いたら、MLVC に通知</li>
           </ul>
-          <div class="meta">MLVC から自動で入ります。単体で使う機能はありません。<br>Nt_MLVCFileView も一緒に入ります。</div>
+          <div class="meta" data-i18n="mvMeta">MLVC から自動で入ります。単体で使う機能はありません。<br>Nt_MLVCFileView も一緒に入ります。</div>
         </div>
       </li>
     </ul>
-    <div class="btns"><a class="btn" href="https://nyaohtech.raindrop.jp/products/nt_avatorsupports/">Nt_AvatorSupports の製品ページを見る（公式サイト）</a></div>
+    <div class="btns"><a class="btn" href="https://nyaohtech.raindrop.jp/products/nt_avatorsupports/" data-i18n="product">Nt_AvatorSupports の製品ページを見る（公式サイト）</a></div>
   </section>
 
   <section>
-    <h2>導入のしかた</h2>
+    <h2 data-i18n="how">導入のしかた</h2>
     <ol class="steps">
-      <li>上の「VCC に追加する」を押して、VCC の確認ダイアログでリポジトリを追加します。</li>
-      <li>VCC でアバタープロジェクトの「Manage Project」を開き、使いたいパッケージの「＋」を押します。</li>
-      <li>Unity を開くと、メニューバーの <code>nyaohtech</code> から使えます。</li>
+      <li><span data-i18n="step1">上の「VCC に追加する」を押して、VCC の確認ダイアログでリポジトリを追加します。</span></li>
+      <li><span data-i18n="step2">VCC でアバタープロジェクトの「Manage Project」を開き、使いたいパッケージの「＋」を押します。</span></li>
+      <li><span data-i18n="step3">Unity を開くと、メニューバーの <code>nyaohtech</code> から使えます。</span></li>
     </ol>
   </section>
 
   <section>
-    <h2>よくある質問</h2>
+    <h2 data-i18n="faq">よくある質問</h2>
     <details>
-      <summary>対応している Unity は？</summary>
-      <p>VRChat 推奨の Unity 2022.3 以降を想定しています。VRChat のアバタープロジェクトで使ってください。</p>
+      <summary data-i18n="q1">対応している Unity は？</summary>
+      <p data-i18n="a1">VRChat 推奨の Unity 2022.3 以降を想定しています。VRChat のアバタープロジェクトで使ってください。</p>
     </details>
     <details>
-      <summary>Nt_SimpleMatResize で元のアバターは壊れませんか？</summary>
-      <p>元のアバターは変更せず、非表示にするだけです。縮小した画像は別のファイルとして書き出すので、元の画像にも触りません。Ctrl+Z でも戻せます。</p>
+      <summary data-i18n="q2">Nt_SimpleMatResize で元のアバターは壊れませんか？</summary>
+      <p data-i18n="a2">元のアバターは変更せず、非表示にするだけです。縮小した画像は別のファイルとして書き出すので、元の画像にも触りません。Ctrl+Z でも戻せます。</p>
     </details>
     <details>
-      <summary>Nt_AvatorPerformanceChecker の数値は VRChat の表示と同じですか？</summary>
-      <p>ランクの基準は VRChat 公式の値です。VRAM やアップロード容量は目安の概算なので、最終確認は VRChat SDK のビルド画面で行ってください。</p>
+      <summary data-i18n="q3">Nt_AvatorPerformanceChecker の数値は VRChat の表示と同じですか？</summary>
+      <p data-i18n="a3">ランクの基準は VRChat 公式の値です。VRAM やアップロード容量は目安の概算なので、最終確認は VRChat SDK のビルド画面で行ってください。</p>
     </details>
     <details>
-      <summary>Nt_MLVCFileView と Nt_MVLCTool は、MLVC がないと使えませんか？</summary>
-      <p>Nt_MLVCFileView は、MLVC がなくても、Assets のファイラーとして使えます。MLVC があると、取り込み元のサムネイルや履歴が付きます。Nt_MVLCTool は MLVC との連携用なので、MLVC を使わないなら入れなくて大丈夫です。</p>
+      <summary data-i18n="q4">Nt_MLVCFileView と Nt_MVLCTool は、MLVC がないと使えませんか？</summary>
+      <p data-i18n="a4">Nt_MLVCFileView は、MLVC がなくても、Assets のファイラーとして使えます。MLVC があると、取り込み元のサムネイルや履歴が付きます。Nt_MVLCTool は MLVC との連携用なので、MLVC を使わないなら入れなくて大丈夫です。</p>
     </details>
   </section>
 </main>
@@ -284,9 +303,9 @@
     <img src="assets/logo.webp" alt="" width="190" height="190">
     <div>
       <h3>Nyaohtech</h3>
-      <p><strong>「一歩先の便利さを、もっと身近に。」</strong></p>
-      <p>nyaohtech（にゃおてく）は、デジタルツールの開発やクリエイティブなシステムインテグレーションを行う個人開発テックブランドです。</p>
-      <p><a class="btn" href="https://nyaohtech.raindrop.jp/about_nyaohtech/">Nyaohtechについて</a></p>
+      <p data-i18n="motto"><strong>「一歩先の便利さを、もっと身近に。」</strong></p>
+      <p data-i18n="about">nyaohtech（にゃおてく）は、デジタルツールの開発やクリエイティブなシステムインテグレーションを行う個人開発テックブランドです。</p>
+      <p><a class="btn" href="https://nyaohtech.raindrop.jp/about_nyaohtech/" data-i18n="aboutLink">Nyaohtechについて</a></p>
     </div>
   </div>
 </div>
@@ -295,11 +314,11 @@
   <div class="container">
     <img src="assets/logo.webp" alt="" width="88" height="88">
     <div>
-      <p class="tag">想像を、創造する。</p>
+      <p class="tag" data-i18n="slogan">想像を、創造する。</p>
       <ul>
-        <li><a href="https://nyaohtech.raindrop.jp/privacy-policy/">プライバシーポリシー</a></li>
-        <li><a href="https://nyaohtech.raindrop.jp/about_nyaohtech/">Nyaohtechについて</a></li>
-        <li><a href="https://nyaohtech.raindrop.jp/sitemap/">サイトマップ</a></li>
+        <li><a href="https://nyaohtech.raindrop.jp/privacy-policy/" data-i18n="privacy">プライバシーポリシー</a></li>
+        <li><a href="https://nyaohtech.raindrop.jp/about_nyaohtech/" data-i18n="aboutNav">Nyaohtechについて</a></li>
+        <li><a href="https://nyaohtech.raindrop.jp/sitemap/" data-i18n="sitemap">サイトマップ</a></li>
         <li><a href="https://github.com/nyaohtech/nyaohtech-vpm">GitHub</a></li>
       </ul>
       <div class="copy">© Nyaohtech</div>
@@ -307,20 +326,48 @@
   </div>
 </footer>
 
+<script src="assets/i18n.js"></script>
 <script>
   const url = new URL('index.json', location.href).href;
   document.getElementById('repoUrl').textContent = url;
   document.getElementById('addLink').href = 'vcc://vpm/addRepo?url=' + encodeURIComponent(url);
+  // 言語: ?lang= → 前回の選択 → ブラウザの設定。対応外は英語
+  const LANGS = ['ja', 'en', 'ru', 'de', 'zh', 'ko'], nodes = [...document.querySelectorAll('[data-i18n]')];
+  const logo = document.querySelector('[data-i18n-alt]'), desc = document.getElementById('desc'), sel = document.getElementById('lang');
+  const JA = { desc: desc.content, logo: logo.alt, copied: 'コピーしました', selected: '選択しました。Ctrl+C でコピーしてください', dl: '{n} ダウンロード' };
+  nodes.forEach(el => (JA[el.dataset.i18n] = el.innerHTML));
+  let lang = 'ja';
+  const t = (k) => (lang !== 'ja' && I18N[lang][k]) || JA[k];
+  const dlText = (el) => { if (el.dataset.n) el.textContent = t('dl').replace('{n}', Number(el.dataset.n).toLocaleString(lang)); };
+  const apply = (l) => {
+    lang = l;
+    document.documentElement.lang = l === 'zh' ? 'zh-CN' : l;
+    nodes.forEach(el => (el.innerHTML = t(el.dataset.i18n)));
+    logo.alt = t('logo'); desc.content = t('desc'); sel.value = l;
+    document.querySelectorAll('.dl').forEach(dlText);
+  };
+  const pick = () => {
+    let saved = null; try { saved = localStorage.getItem('lang'); } catch {}
+    const wants = [new URLSearchParams(location.search).get('lang'), saved, ...(navigator.languages || [navigator.language])];
+    return wants.map(v => (v || '').slice(0, 2).toLowerCase()).find(v => LANGS.includes(v)) || 'en';
+  };
+  apply(pick());
+  sel.onchange = () => {
+    apply(sel.value);
+    try { localStorage.setItem('lang', sel.value); } catch {}
+    const u = new URL(location.href);
+    if (u.searchParams.has('lang')) { u.searchParams.set('lang', sel.value); history.replaceState(null, '', u); }
+  };
   document.getElementById('copyBtn').onclick = async (e) => {
     const b = e.currentTarget, code = document.getElementById('repoUrl');
-    const done = (m) => { b.textContent = m; setTimeout(() => (b.textContent = 'URL をコピー'), 2400); };
-    try { await navigator.clipboard.writeText(url); done('コピーしました'); }
+    const done = (m) => { b.textContent = m; setTimeout(() => (b.textContent = t('copy')), 2400); };
+    try { await navigator.clipboard.writeText(url); done(t('copied')); }
     catch {
       // Clipboard API が使えない環境でも、URL を選択状態にして Ctrl+C で取れるようにする
       const r = document.createRange(); r.selectNodeContents(code);
       const s = getSelection(); s.removeAllRanges(); s.addRange(r);
       let ok = false; try { ok = document.execCommand('copy'); } catch {}
-      done(ok ? 'コピーしました' : '選択しました。Ctrl+C でコピーしてください');
+      done(t(ok ? 'copied' : 'selected'));
     }
   };
   // 公開中の最新バージョンを反映する（取得できなければ、書いてある値のまま）
@@ -347,7 +394,7 @@
     document.querySelectorAll('.card[data-pkg]').forEach(card => {
       const n = d.packages[card.dataset.pkg], el = card.querySelector('.dl');
       if (n == null || !el) return;
-      el.textContent = n.toLocaleString() + ' ダウンロード'; el.hidden = false;
+      el.dataset.n = n; dlText(el); el.hidden = false;
     });
     document.getElementById('total').hidden = false;
     countUp(document.getElementById('totalN'), d.total);
