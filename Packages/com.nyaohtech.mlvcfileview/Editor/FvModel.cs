@@ -84,17 +84,17 @@ namespace Nyaohtech.MLVCFileView
         {
             switch (k)
             {
-                case FvKind.Folder: return "フォルダ";
-                case FvKind.Prefab: return "プレハブ";
-                case FvKind.Scene: return "シーン";
-                case FvKind.Model: return "モデル";
-                case FvKind.Texture: return "テクスチャ";
-                case FvKind.Material: return "マテリアル";
-                case FvKind.Animation: return "アニメーション";
-                case FvKind.Script: return "スクリプト";
-                case FvKind.Audio: return "オーディオ";
-                case FvKind.Shader: return "シェーダー";
-                default: return "ファイル";
+                case FvKind.Folder: return FvText.T("フォルダ");
+                case FvKind.Prefab: return FvText.T("プレハブ");
+                case FvKind.Scene: return FvText.T("シーン");
+                case FvKind.Model: return FvText.T("モデル");
+                case FvKind.Texture: return FvText.T("テクスチャ");
+                case FvKind.Material: return FvText.T("マテリアル");
+                case FvKind.Animation: return FvText.T("アニメーション");
+                case FvKind.Script: return FvText.T("スクリプト");
+                case FvKind.Audio: return FvText.T("オーディオ");
+                case FvKind.Shader: return FvText.T("シェーダー");
+                default: return FvText.T("ファイル");
             }
         }
 
@@ -102,12 +102,21 @@ namespace Nyaohtech.MLVCFileView
         {
             switch (r)
             {
-                case FvRole.Avatar: return "アバター";
-                case FvRole.Costume: return "衣装";
-                case FvRole.Prop: return "小物";
-                case FvRole.Gimmick: return "ギミック";
+                case FvRole.Avatar: return FvText.T("アバター");
+                case FvRole.Costume: return FvText.T("衣装");
+                case FvRole.Prop: return FvText.T("小物");
+                case FvRole.Gimmick: return FvText.T("ギミック");
                 default: return "";
             }
+        }
+
+        // 検索の絞り込み。並びはチェックボックスと同じ。フォルダは「その他」
+        public static readonly string[] GroupNames = { "3Dモデル", "画像", "マテリアル|絞り込み", "その他" };
+
+        public static bool InGroups(FvKind k, int mask)
+        {
+            int g = k == FvKind.Model || k == FvKind.Prefab ? 0 : k == FvKind.Texture ? 1 : k == FvKind.Material ? 2 : 3;
+            return mask == 0 || (mask & 1 << g) != 0;
         }
 
         // Unity が無視する名前（.meta、"."始まり、"~"終わり、cvs 等）。
@@ -210,7 +219,7 @@ namespace Nyaohtech.MLVCFileView
         }
 
         // 名前に query を含むものを最大 max 件。深い階層まで探すので、呼び出し側でキャンセルできるようにしてある。
-        public static List<FvEntry> Search(string query, int max, System.Threading.CancellationToken ct)
+        public static List<FvEntry> Search(string query, int mask, int max, System.Threading.CancellationToken ct)
         {
             var result = new List<FvEntry>();
             try
@@ -223,6 +232,8 @@ namespace Nyaohtech.MLVCFileView
                     if (Ignored(fi.Name)) continue;
                     if (fi.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0) continue;
                     bool isFolder = (fi.Attributes & FileAttributes.Directory) != 0;
+                    // 件数の上限より前に絞らないと、該当するものが上限からこぼれる
+                    if (!InGroups(KindOf(fi.Name, isFolder), mask)) continue;
                     string rel = FvPaths.Norm(fi.FullName).Substring(FvPaths.Norm(FvPaths.ProjectRoot).Length + 1);
                     if (rel.Split('/').Any(s => s.StartsWith(".", StringComparison.Ordinal) || s.EndsWith("~", StringComparison.Ordinal))) continue;
                     result.Add(Make(rel, fi, isFolder));

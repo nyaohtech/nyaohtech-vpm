@@ -10,10 +10,12 @@ using UnityEngine.UIElements;
 
 namespace Nyaohtech.MLVCFileView
 {
+    using static FvText;
+
     public sealed class MLVCFileViewWindow : EditorWindow
     {
         enum Tab { Files = 0, Avatar = 1, Costume = 2, Prop = 3, Gimmick = 4 }
-        static readonly string[] TabNames = { "ファイル", "アバター", "衣装", "小物", "ギミック" };
+        static readonly string[] TabNames = { "ファイル|タブ", "アバター|タブ", "衣装|タブ", "小物|タブ", "ギミック|タブ" };
         static readonly string[] SortNames = { "取り込み順", "名前", "更新日時" };
 
         const string PrefSize = "MLVCFileView.size";
@@ -26,6 +28,7 @@ namespace Nyaohtech.MLVCFileView
         [SerializeField] int _sort;
         [SerializeField] int _leftMode = -1;  // 0=フォルダ 1=取り込み履歴
         [SerializeField] string _query = "";
+        [SerializeField] int _kinds;  // 検索の種類チェック（ビット）。0 は絞り込みなし
         [SerializeField] string _selected = "";
 
         // UI
@@ -38,6 +41,8 @@ namespace Nyaohtech.MLVCFileView
         VisualElement _statusActions, _sortEl, _sizeEl;
         TextField _search;
         Label _searchHint;
+        VisualElement _searchWrap, _spacer, _kindsEl;
+        const float KindsW = 280;  // チェック 4 つが横に並ぶ幅
         SliderInt _sizeSlider;
 
         // データ
@@ -101,6 +106,7 @@ namespace Nyaohtech.MLVCFileView
             _cts?.Cancel();
             FvLink.ClearThumbs();
             FvPreview.Clear();
+            FvText.Release();
         }
 
         void OnProjectChanged() { _projectDirty = true; }
@@ -110,9 +116,12 @@ namespace Nyaohtech.MLVCFileView
         {
             var root = rootVisualElement;
             root.Clear();
+            _tabEls.Clear(); _tabCounts.Clear(); _segEls.Clear();
             root.AddToClassList("fv-root");
             var ss = LoadStyleSheet();
             if (ss != null) root.styleSheets.Add(ss);
+            var font = FvText.UiFont;
+            root.style.unityFontDefinition = font != null ? new StyleFontDefinition(FontDefinition.FromSDFFont(font)) : new StyleFontDefinition(StyleKeyword.Null);
 
             if (_sizeVal < 0)
                 _sizeVal = EditorPrefs.HasKey(PrefSize) ? EditorPrefs.GetInt(PrefSize) : (position.height < 280 ? 0 : 24);
@@ -130,13 +139,27 @@ namespace Nyaohtech.MLVCFileView
             BuildStatus(root);
             BuildTip(root);
 
-            root.RegisterCallback<GeometryChangedEvent>(_ => ApplyResponsive());
-            WireInput(root);
+            // 言語を変えると作り直すので、root への登録は 1 回だけ
+            if (!_wired)
+            {
+                _wired = true;
+                root.RegisterCallback<GeometryChangedEvent>(_ => ApplyResponsive());
+                WireInput(root);
+            }
 
             if (!FvTouched.Baselined) AskBaseline();
             RefreshPrefabList();
             ExpandTo(_cwd);
             Rebuild();
+        }
+
+        [NonSerialized] bool _wired;
+
+        void SetLanguage(string code)
+        {
+            FvText.Choice = code;
+            CreateGUI();
+            rootVisualElement.schedule.Execute(ApplyResponsive).StartingIn(40);
         }
 
         static StyleSheet LoadStyleSheet()
@@ -161,7 +184,7 @@ namespace Nyaohtech.MLVCFileView
             _promo = new VisualElement(); _promo.AddToClassList("fv-promo");
             _promoText = new Label(); _promoText.AddToClassList("fv-promo-text");
             _promo.Add(_promoText);
-            _promoBtn = Btn("BOOTH で見る", () => Application.OpenURL(BoothUrl), BoothUrl);
+            _promoBtn = Btn(T("BOOTH で見る"), () => Application.OpenURL(BoothUrl), BoothUrl);
             _promo.Add(_promoBtn);
             root.Add(_promo);
             UpdatePromo();
@@ -171,7 +194,7 @@ namespace Nyaohtech.MLVCFileView
         {
             if (_promo == null) return;
             bool any = FvLink.Items.Any(i => !string.IsNullOrEmpty(i.ThumbRel));
-            _promoText.text = any ? "VLAのご利用ありがとうございます！" : "サムネイル表示、BOOTH からの直インポートはこちら";
+            _promoText.text = any ? T("VLAのご利用ありがとうございます！") : T("サムネイル表示、BOOTH からの直インポートはこちら");
             _promoText.EnableInClassList("fv-promo-thanks", any);
             _promoBtn.style.display = any ? DisplayStyle.None : DisplayStyle.Flex;
         }
@@ -199,10 +222,10 @@ namespace Nyaohtech.MLVCFileView
                 if (FvTouched.Baselined) return;
                 if (!HasTopFolders()) { FvTouched.SetBaselined(); return; }
                 bool yes = EditorUtility.DisplayDialog("MLVC FileView",
-                    "今ある Assets 直下のフォルダをすべて「触れた」扱いにしますか？\n\n" +
-                    "「はい」: これから増えたフォルダだけが未開封としてハイライトされます。\n" +
-                    "「いいえ」: 今あるフォルダも、開くまで未開封として表示されます。",
-                    "はい（既存は既読）", "いいえ");
+                    T("今ある Assets 直下のフォルダをすべて「触れた」扱いにしますか？\n\n" +
+                      "「はい」: これから増えたフォルダだけが未開封としてハイライトされます。\n" +
+                      "「いいえ」: 今あるフォルダも、開くまで未開封として表示されます。"),
+                    T("はい（既存は既読）"), T("いいえ"));
                 if (yes) FvTouched.MarkAllExisting(); else FvTouched.SetBaselined();
             };
         }
@@ -225,7 +248,7 @@ namespace Nyaohtech.MLVCFileView
             {
                 int idx = i;
                 var t = new VisualElement(); t.AddToClassList("fv-tab");
-                t.Add(new Label(TabNames[i]));
+                t.Add(new Label(T(TabNames[i])));
                 var c = new Label(""); c.AddToClassList("fv-tab-count"); c.style.display = DisplayStyle.None;
                 t.Add(c);
                 t.RegisterCallback<ClickEvent>(_ => SetTab(idx));
@@ -238,25 +261,51 @@ namespace Nyaohtech.MLVCFileView
             _toolbar.Add(_tabsEl);
             ApplyTabClasses();
 
-            var sp = new VisualElement(); sp.AddToClassList("fv-spacer"); _toolbar.Add(sp);
+            _spacer = new VisualElement(); _spacer.AddToClassList("fv-spacer"); _toolbar.Add(_spacer);
+
+            if (_query.Trim().Length == 0) _kinds = 0;
+            _kindsEl = new VisualElement(); _kindsEl.AddToClassList("fv-kinds");
+            _kindsEl.style.display = DisplayStyle.None;
+            for (int i = 0; i < FvScanner.GroupNames.Length; i++)
+            {
+                int bit = 1 << i;
+                var c = new Toggle { text = T(FvScanner.GroupNames[i]), value = (_kinds & bit) != 0 };
+                c.AddToClassList("fv-kind");
+                c.RegisterValueChangedCallback(e =>
+                {
+                    _kinds = e.newValue ? _kinds | bit : _kinds & ~bit;
+                    OnQueryChanged();
+                    Rebuild();
+                });
+                _kindsEl.Add(c);
+            }
+            _toolbar.Add(_kindsEl);
+            _tabsEl.RegisterCallback<GeometryChangedEvent>(_ => PlaceKinds());
 
             // 検索（ヒント文字は Label を重ねる。2022.3 には placeholder が無いため）
-            var searchWrap = new VisualElement(); searchWrap.AddToClassList("fv-search-wrap");
+            var searchWrap = _searchWrap = new VisualElement(); searchWrap.AddToClassList("fv-search-wrap");
             _search = new TextField { value = _query };
             _search.AddToClassList("fv-search");
-            _searchHint = new Label("検索"); _searchHint.AddToClassList("fv-search-hint");
+            _searchHint = new Label(T("検索")); _searchHint.AddToClassList("fv-search-hint");
             _searchHint.pickingMode = PickingMode.Ignore;
             _searchHint.style.display = _query.Length > 0 ? DisplayStyle.None : DisplayStyle.Flex;
             _search.RegisterValueChangedCallback(e =>
             {
                 _query = e.newValue ?? "";
                 _searchHint.style.display = _query.Length > 0 ? DisplayStyle.None : DisplayStyle.Flex;
+                UpdateKinds();
                 _search.schedule.Execute(OnQueryChanged).StartingIn(220);
+            });
+            _search.RegisterCallback<FocusOutEvent>(e =>
+            {
+                // 入力欄の内部でのフォーカス移動は「離れた」に数えない
+                if (e.relatedTarget is VisualElement v && (v == _search || _search.Contains(v))) return;
+                if (_query.Trim().Length == 0) ResetKinds();
             });
             searchWrap.Add(_search); searchWrap.Add(_searchHint);
             _toolbar.Add(searchWrap);
 
-            var sort = new DropdownField(SortNames.ToList(), Mathf.Clamp(_sort, 0, 2));
+            var sort = new DropdownField(SortNames.Select(n => T(n)).ToList(), Mathf.Clamp(_sort, 0, 2));
             sort.AddToClassList("fv-sort");
             sort.RegisterValueChangedCallback(_ => { _sort = sort.index; _treeDirty = true; Rebuild(); });
             _sortEl = sort;
@@ -265,7 +314,7 @@ namespace Nyaohtech.MLVCFileView
             // Unity の Project ウィンドウと同じ: 左端でリスト、右へ行くほどタイルが大きい
             _sizeSlider = new SliderInt(0, 80) { value = Mathf.Clamp(_sizeVal, 0, 80) };
             _sizeSlider.AddToClassList("fv-size");
-            _sizeSlider.tooltip = "表示サイズ（左端でリスト表示）";
+            _sizeSlider.tooltip = T("表示サイズ（左端でリスト表示）");
             _sizeSlider.RegisterValueChangedCallback(e =>
             {
                 _sizeVal = e.newValue;
@@ -275,33 +324,98 @@ namespace Nyaohtech.MLVCFileView
             _sizeEl = _sizeSlider;
             _toolbar.Add(_sizeSlider);
 
-            _toolbar.Add(Btn("更新", () => { FvPreview.Retry(); RefreshPrefabList(); FvLink.Refresh(true); _treeDirty = true; Rebuild(); }, "一覧を読み直す"));
-            _toolbar.Add(Btn("…", ShowMenu, "メニュー"));
+            _toolbar.Add(_refreshBtn = Btn(T("更新"), Reload, T("一覧を読み直す")));
+            _toolbar.Add(Btn("…", ShowMenu, T("メニュー")));
             root.Add(_toolbar);
         }
+
+        void Reload() { FvPreview.Retry(); RefreshPrefabList(); FvLink.Refresh(true); _treeDirty = true; Rebuild(); }
 
         void ApplyResponsive()
         {
             float w = rootVisualElement.resolvedStyle.width;
             if (float.IsNaN(w)) return;
-            // 細い状態では優先度の低いものから隠す
-            _sizeEl.style.display = w < 560 ? DisplayStyle.None : DisplayStyle.Flex;
-            _sortEl.style.display = w < 470 ? DisplayStyle.None : DisplayStyle.Flex;
+            // 細い状態では優先度の低いものから隠し、それでも入らなければタブ名を省略する。
+            // 言語でタブの幅が変わるので、文字の幅から必要な幅を出す
+            float need = _tabEls.Sum(t => TextWidth(t.Q<Label>()) + 20) + _tabCounts.Count(c => c.style.display == DisplayStyle.Flex) * 24
+                + TextWidth(_refreshBtn) + 160;  // 160 = 検索欄・「…」・余白
+            bool sort = w >= 470 && w >= need + 96;
+            bool size = w >= 560 && w >= need + 96 + 86;
+            _sortEl.style.display = sort ? DisplayStyle.Flex : DisplayStyle.None;
+            _sizeEl.style.display = size ? DisplayStyle.Flex : DisplayStyle.None;
+            // さらに狭いと、更新はメニューへ移してタブの余白を詰める。常に省略可にすると、端数の丸めで欠ける
+            _refreshBtn.style.display = w < need ? DisplayStyle.None : DisplayStyle.Flex;
+            _tabsEl.EnableInClassList("fv-tabs--tight", w < need);
+            _searchWrap.style.width = w < need ? 64 : StyleKeyword.Null;
             MoveIndicator();
+            _toolbar.schedule.Execute(PlaceKinds).StartingIn(40);
             _list?.schedule.Execute(RelayoutIfNeeded).StartingIn(40);
         }
 
-        void ShowMenu()
+        Label _refreshBtn;
+
+        static float TextWidth(Label l) =>
+            l.MeasureTextSize(l.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined).x;
+
+        // 種類で絞るのはファイルタブの検索だけ。他のタブはプレハブしか並ばない
+        void UpdateKinds()
+        {
+            if (_kindsEl == null) return;
+            bool on = _tab == (int)Tab.Files && _query.Trim().Length > 0;
+            _kindsEl.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+            PlaceKinds();
+        }
+
+        void ResetKinds()
+        {
+            _kinds = 0;
+            _kindsEl?.Query<Toggle>().ForEach(c => c.SetValueWithoutNotify(false));
+        }
+
+        // 検索欄の左に空きが足りない幅では、ツールバーの下の行に出す
+        void PlaceKinds()
+        {
+            if (_searchWrap == null) return;
+            float w = rootVisualElement.resolvedStyle.width, used = 12;
+            if (float.IsNaN(w)) return;
+            foreach (var c in _toolbar.Children())
+            {
+                if (c == _spacer || c == _kindsEl || c.resolvedStyle.display == DisplayStyle.None) continue;
+                // 検索欄は縮んでいることがあるので、本来の幅で数える
+                float cw = c == _searchWrap ? 156 : c.layout.width + c.resolvedStyle.marginLeft + c.resolvedStyle.marginRight;
+                if (!float.IsNaN(cw)) used += cw;
+            }
+            bool row = w - used < KindsW;
+            _kindsEl.EnableInClassList("fv-kinds--row", row);
+            var parent = row ? rootVisualElement : _toolbar;
+            if (_kindsEl.parent != parent)
+                parent.Insert(row ? parent.IndexOf(_toolbar) + 1 : parent.IndexOf(_searchWrap), _kindsEl);
+        }
+
+        void ShowMenu() => BuildMenu().ShowAsContext();
+
+        GenericMenu BuildMenu()
         {
             var m = new GenericMenu();
-            m.AddItem(new GUIContent("今ある Assets 直下を既読にする"), false, FvTouched.MarkAllExisting);
-            m.AddItem(new GUIContent("役割の解析をやり直す"), false, () => { FvClassifier.ResetGuids(); RefreshPrefabList(); Rebuild(); });
-            m.AddItem(new GUIContent("MLVC 連携データの場所を開く"), false, () =>
+            if (_refreshBtn.resolvedStyle.display == DisplayStyle.None)
+                m.AddItem(new GUIContent(T("一覧を読み直す")), false, Reload);
+            m.AddItem(new GUIContent(T("今ある Assets 直下を既読にする")), false, FvTouched.MarkAllExisting);
+            m.AddItem(new GUIContent(T("役割の解析をやり直す")), false, () => { FvClassifier.ResetGuids(); RefreshPrefabList(); Rebuild(); });
+            m.AddItem(new GUIContent(T("MLVC 連携データの場所を開く")), false, () =>
             {
                 if (Directory.Exists(FvLink.Dir)) EditorUtility.RevealInFinder(FvLink.JsonPath);
-                else EditorUtility.DisplayDialog("MLVC FileView", "連携データ(.mlvc)はまだありません。\nMLVC または VLA でアイテムを取り込むと作られます。", "OK");
+                else EditorUtility.DisplayDialog("MLVC FileView", T("連携データ(.mlvc)はまだありません。\nMLVC または VLA でアイテムを取り込むと作られます。"), "OK");
             });
-            m.ShowAsContext();
+            // 読めない言語になっていても見つけられるように、ここだけ英語を併記する
+            m.AddSeparator("");
+            string now = FvText.Choice;
+            m.AddItem(new GUIContent("Language (言語)/Auto"), now.Length == 0, () => SetLanguage(""));
+            for (int i = 0; i < FvText.Codes.Length; i++)
+            {
+                string code = FvText.Codes[i];
+                m.AddItem(new GUIContent("Language (言語)/" + FvText.Names[i]), now == code, () => SetLanguage(code));
+            }
+            return m;
         }
 
         void ApplyTabClasses()
@@ -332,7 +446,7 @@ namespace Nyaohtech.MLVCFileView
         {
             var left = new VisualElement(); left.AddToClassList("fv-left");
             _leftHeader = new VisualElement(); _leftHeader.AddToClassList("fv-left-header");
-            string[] names = { "フォルダ", "取り込み" };
+            string[] names = { T("フォルダ|見出し"), T("取り込み") };
             for (int i = 0; i < 2; i++)
             {
                 int idx = i;
@@ -491,9 +605,9 @@ namespace Nyaohtech.MLVCFileView
                 if (!(v.userData is FvLinkItem it)) return (null, null);
                 var lines = new List<string>();
                 if (it.Author.Length > 0) lines.Add(it.Author);
-                if (it.ImportedAt != DateTime.MinValue) lines.Add("取り込み日時 " + it.ImportedAt.ToString("yyyy/MM/dd HH:mm"));
-                lines.Add(it.Roots.Length > 0 ? "展開先 " + string.Join(", ", it.Roots) : "展開先は不明");
-                lines.Add("クリックでフォルダを開く");
+                if (it.ImportedAt != DateTime.MinValue) lines.Add(T("取り込み日時 {0}", it.ImportedAt.ToString("yyyy/MM/dd HH:mm")));
+                lines.Add(it.Roots.Length > 0 ? T("展開先 {0}", string.Join(", ", it.Roots)) : T("展開先は不明"));
+                lines.Add(T("クリックでフォルダを開く"));
                 return (FvScanner.Clean(it.Name.Length > 0 ? it.Name : it.Id), FvScanner.Clean(string.Join("\n", lines)));
             });
             return row;
@@ -601,7 +715,7 @@ namespace Nyaohtech.MLVCFileView
             if (e.Role != FvRole.None) kind += " / " + FvScanner.RoleLabel(e.Role);
             if (!e.IsFolder) kind += "   " + FormatSize(e.Size);
             lines.Add(kind);
-            lines.Add("更新 " + e.ModifiedUtc.ToLocalTime().ToString("yyyy/MM/dd HH:mm"));
+            lines.Add(T("更新 {0}", e.ModifiedUtc.ToLocalTime().ToString("yyyy/MM/dd HH:mm")));
             AddSourceLines(lines, FvPaths.RootOrSelf(e.Path));
             return (FvScanner.Clean(e.Name), FvScanner.Clean(string.Join("\n", lines)));
         }
@@ -610,8 +724,8 @@ namespace Nyaohtech.MLVCFileView
         {
             var link = FvLink.ItemForRoot(root);
             if (link == null) return;
-            lines.Add("取り込み元 " + link.Name + (link.Author.Length > 0 ? "（" + link.Author + "）" : ""));
-            if (link.ImportedAt != DateTime.MinValue) lines.Add("取り込み日時 " + link.ImportedAt.ToString("yyyy/MM/dd HH:mm"));
+            lines.Add(T("取り込み元 {0}", link.Name + (link.Author.Length > 0 ? " (" + link.Author + ")" : "")));
+            if (link.ImportedAt != DateTime.MinValue) lines.Add(T("取り込み日時 {0}", link.ImportedAt.ToString("yyyy/MM/dd HH:mm")));
         }
 
         // ───────── タイル / リストの行 ─────────
@@ -785,7 +899,7 @@ namespace Nyaohtech.MLVCFileView
 
             var badges = card.Q("badges");
             badges.Clear();
-            if (isNew) badges.Add(Badge("未開封", "fv-badge--new"));
+            if (isNew) badges.Add(Badge(T("未開封"), "fv-badge--new"));
             if (e.Kind == FvKind.Prefab && e.Role != FvRole.None)
                 badges.Add(Badge(FvScanner.RoleLabel(e.Role), "fv-badge--" + e.Role.ToString().ToLowerInvariant()));
         }
@@ -800,12 +914,12 @@ namespace Nyaohtech.MLVCFileView
             row.Q<Label>("name").text = FvScanner.Clean(e.Name);
             SetBackground(row.Q("icon"), IconFor(e.Path));
             var chip = row.Q<Label>("chip");
-            string c = e.Kind == FvKind.Prefab && e.Role != FvRole.None ? FvScanner.RoleLabel(e.Role) : (IsNewRoot(e) ? "未開封" : "");
+            bool role = e.Kind == FvKind.Prefab && e.Role != FvRole.None;
+            string c = role ? FvScanner.RoleLabel(e.Role) : (IsNewRoot(e) ? T("未開封") : "");
             chip.text = c;
             chip.style.display = c.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             foreach (var cls in new[] { "fv-badge--new", "fv-badge--avatar", "fv-badge--costume", "fv-badge--prop", "fv-badge--gimmick" }) chip.RemoveFromClassList(cls);
-            if (c == "未開封") chip.AddToClassList("fv-badge--new");
-            else if (c.Length > 0) chip.AddToClassList("fv-badge--" + e.Role.ToString().ToLowerInvariant());
+            if (c.Length > 0) chip.AddToClassList("fv-badge--" + (role ? e.Role.ToString().ToLowerInvariant() : "new"));
             row.Q<Label>("kind").text = FvScanner.KindLabel(e.Kind);
             row.Q<Label>("size").text = e.IsFolder ? "" : FormatSize(e.Size);
             row.Q<Label>("date").text = e.ModifiedUtc.ToLocalTime().ToString("yyyy/MM/dd HH:mm");
@@ -898,7 +1012,7 @@ namespace Nyaohtech.MLVCFileView
             if (o == null) return;
             if (EditorApplication.timeSinceStartup - t0 > 0.2 && FvMouse.Released)
             {
-                ShowNotification(new GUIContent("読み込みました。もう一度ドラッグしてください"));
+                ShowNotification(new GUIContent(T("読み込みました。もう一度ドラッグしてください")));
                 return;
             }
             DragAndDrop.PrepareStartDrag();
@@ -918,6 +1032,7 @@ namespace Nyaohtech.MLVCFileView
             FvTouched.Mark(_cwd);
             _query = ""; _search?.SetValueWithoutNotify(""); if (_searchHint != null) _searchHint.style.display = DisplayStyle.Flex;
             _selected = "";
+            ResetKinds();  // 移動で検索を消すので、チェックも残さない
             ExpandTo(_cwd, expandSelf);
             Rebuild();
         }
@@ -926,11 +1041,11 @@ namespace Nyaohtech.MLVCFileView
         {
             if (it.Roots.Length == 0)
             {
-                ShowNotification(new GUIContent("展開先フォルダを特定できませんでした（VLA ライブラリに元の unitypackage が無い場合など）"));
+                ShowNotification(new GUIContent(T("展開先フォルダを特定できませんでした（VLA ライブラリに元の unitypackage が無い場合など）")));
                 return;
             }
             string target = it.Roots.FirstOrDefault(r => Directory.Exists(FvPaths.Abs(r)));
-            if (target == null) { ShowNotification(new GUIContent("フォルダが見つかりません（削除済み？）: " + it.Roots[0])); return; }
+            if (target == null) { ShowNotification(new GUIContent(T("フォルダが見つかりません（削除済み？）: {0}", it.Roots[0]))); return; }
             _leftMode = 0; ApplyLeftMode();
             _centerTreeOn = FvPaths.Norm(target);
             NavigateTo(target);
@@ -957,15 +1072,16 @@ namespace Nyaohtech.MLVCFileView
         void OnQueryChanged()
         {
             _cts?.Cancel();
+            _searchDone = null;
             if (_query.Trim().Length == 0) { _searching = false; _searchResult = null; Rebuild(); return; }
             if (_tab != (int)Tab.Files) { Rebuild(); return; }
             _searching = true;
             _cts = new CancellationTokenSource();
-            var tok = _cts.Token; string q = _query.Trim();
+            var tok = _cts.Token; string q = _query.Trim(); int mask = _kinds;
             FvPaths.Init();
             Task.Run(() =>
             {
-                var r = FvScanner.Search(q, MaxSearch, tok);
+                var r = FvScanner.Search(q, mask, MaxSearch, tok);
                 if (!tok.IsCancellationRequested) _searchDone = new KeyValuePair<string, List<FvEntry>>(q, r);
             });
             UpdateStatus();
@@ -987,11 +1103,13 @@ namespace Nyaohtech.MLVCFileView
             _needRebuild = false;
             _rootKeys.Clear();
             HideTip();
+            UpdateKinds();
             List<FvEntry> list;
 
             if (_tab == (int)Tab.Files)
             {
-                if (_query.Trim().Length > 0) list = _searchResult ?? new List<FvEntry>();
+                // 再検索が終わるまでの間も、いまのチェックに合うものだけ出す
+                if (_query.Trim().Length > 0) list = _searchResult?.Where(e => FvScanner.InGroups(e.Kind, _kinds)).ToList() ?? new List<FvEntry>();
                 else
                 {
                     if (!Directory.Exists(FvPaths.Abs(_cwd))) _cwd = "Assets";
@@ -1107,14 +1225,14 @@ namespace Nyaohtech.MLVCFileView
         }
 
         // ───────────────────────── 表示の更新 ─────────────────────────
-        const string MaMissing = "ModularAvatarがないため判定できませんでした。";
+        static string MaMissing => T("ModularAvatarがないため判定できませんでした。");
 
         void BuildCrumbs()
         {
             _crumbs.Clear();
             if (_tab != (int)Tab.Files || _query.Trim().Length > 0)
             {
-                var l = new Label(_query.Trim().Length > 0 ? "「" + FvScanner.Clean(_query) + "」の検索結果" : TabNames[_tab] + "（Assets 全体）");
+                var l = new Label(_query.Trim().Length > 0 ? T("「{0}」の検索結果", FvScanner.Clean(_query)) : T("{0}（Assets 全体）", T(TabNames[_tab])));
                 l.AddToClassList("fv-crumb"); l.AddToClassList("fv-crumb--last");
                 _crumbs.Add(l);
                 if (_tab >= (int)Tab.Costume && !FvClassifier.HasModularAvatar)
@@ -1158,13 +1276,13 @@ namespace Nyaohtech.MLVCFileView
             string msg = "";
             if (_entries.Count == 0)
             {
-                if (_searching) msg = "検索中…";
-                else if (_query.Trim().Length > 0) msg = "見つかりませんでした";
+                if (_searching) msg = T("検索中…");
+                else if (_query.Trim().Length > 0) msg = T("見つかりませんでした");
                 else if (_tab != (int)Tab.Files)
-                    msg = FvClassifier.Running ? "プレハブを解析中…"
+                    msg = FvClassifier.Running ? T("プレハブを解析中…")
                         : _tab >= (int)Tab.Costume && !FvClassifier.HasModularAvatar ? MaMissing
-                        : TabNames[_tab] + "として判定されたプレハブはありません";
-                else msg = "このフォルダは空です";
+                        : T("{0}として判定されたプレハブはありません", T(TabNames[_tab]));
+                else msg = T("このフォルダは空です");
             }
             _empty.text = msg;
             _empty.style.display = msg.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
@@ -1178,9 +1296,9 @@ namespace Nyaohtech.MLVCFileView
             var e = _entries.FirstOrDefault(x => string.Equals(x.Path, _selected, StringComparison.OrdinalIgnoreCase));
             if (e == null)
             {
-                string s = _entries.Count + " 件";
-                if (FvClassifier.Running) s += "  ·  プレハブ解析中 " + FvClassifier.Done + "/" + FvClassifier.Total;
-                if (_searching) s += "  ·  検索中…";
+                string s = T("{0} 件", _entries.Count);
+                if (FvClassifier.Running) s += "  ·  " + T("プレハブ解析中 {0}/{1}", FvClassifier.Done, FvClassifier.Total);
+                if (_searching) s += "  ·  " + T("検索中…");
                 _statusText.text = s;
                 _statusText.tooltip = "";
                 return;
@@ -1198,9 +1316,9 @@ namespace Nyaohtech.MLVCFileView
                     { name = "src" });
                 _statusActions[0].AddToClassList("fv-status-src");
                 if (link.Url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-                    _statusActions.Add(Btn("商品ページ", () => Application.OpenURL(link.Url)));
+                    _statusActions.Add(Btn(T("商品ページ"), () => Application.OpenURL(link.Url)));
             }
-            _statusActions.Add(Btn("Projectで表示", () => Ping(e)));
+            _statusActions.Add(Btn(T("Projectで表示"), () => Ping(e)));
         }
 
         // ───────────────────────── 毎フレーム処理 ─────────────────────────
@@ -1249,10 +1367,10 @@ namespace Nyaohtech.MLVCFileView
         static string Ago(DateTime t)
         {
             var d = DateTime.Now - t;
-            if (d.TotalMinutes < 1) return "たった今";
-            if (d.TotalHours < 1) return (int)d.TotalMinutes + "分前";
-            if (d.TotalDays < 1) return (int)d.TotalHours + "時間前";
-            if (d.TotalDays < 30) return (int)d.TotalDays + "日前";
+            if (d.TotalMinutes < 1) return T("たった今");
+            if (d.TotalHours < 1) return T("{0}分前", (int)d.TotalMinutes);
+            if (d.TotalDays < 1) return T("{0}時間前", (int)d.TotalHours);
+            if (d.TotalDays < 30) return T("{0}日前", (int)d.TotalDays);
             return t.ToString("yyyy/MM/dd");
         }
 

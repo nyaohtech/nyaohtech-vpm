@@ -33,6 +33,10 @@
     transition-property: opacity;
     transition-duration: 0.15s;
 }
+.fv-tabs--tight { flex-shrink: 1; min-width: 0; }
+.fv-tabs--tight .fv-tab { flex-shrink: 1; min-width: 0; padding: 0 4px; }
+.fv-tabs--tight .fv-tab-count { display: none; }
+.fv-tabs--tight .fv-tab > .unity-label { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fv-tab:hover { opacity: 1; }
 .fv-tab--on { color: var(--unity-colors-default-text); opacity: 1; }
 .fv-tab-count {
@@ -57,6 +61,11 @@
     transition-duration: 0.2s;
     transition-timing-function: ease-out-cubic;
 }
+
+.fv-kinds { flex-direction: row; align-items: center; flex-shrink: 0; }
+.fv-kinds--row { flex-wrap: wrap; justify-content: flex-end; padding: 2px 6px; background-color: var(--unity-colors-toolbar-background); border-bottom-width: 1px; border-bottom-color: var(--unity-colors-toolbar-border); }
+.fv-kind { margin: 0 0 0 8px; }
+.fv-kind .unity-toggle__text { margin-left: 3px; }
 
 .fv-search-wrap { width: 150px; min-width: 60px; flex-shrink: 1; height: 22px; margin-left: 6px; }
 .fv-search { flex-grow: 1; margin: 0; height: 22px; }
@@ -165,6 +174,7 @@
 
 /* ───── リスト共通（スクロールバーを細く） ───── */
 .fv-list { flex-grow: 1; }
+.fv-list .unity-list-view__empty-label { display: none; }  /* 空の案内は自前の文言を出す */
 .fv-list .unity-scroll-view__content-viewport { margin: 0; }
 .fv-list .unity-scroller--vertical { width: 8px; }
 .fv-list .unity-base-slider__drag-container { margin: 0; }
